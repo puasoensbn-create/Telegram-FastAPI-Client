@@ -159,8 +159,12 @@ async def list_clients():
         clients = client_manager.list_clients()
         return {
             "success": True,
-            "clients": clients,
-            "count": len(clients)
+            "data": {
+                "clients": clients,
+                "count": len(clients)
+            },
+            "message": "Successfully retrieved client list",
+            "timestamp": datetime.now().isoformat()
         }
     except Exception as e:
         logger.error(f"Error listing clients: {e}")

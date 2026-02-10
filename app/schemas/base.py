@@ -1,5 +1,5 @@
 """
-基础 Schema 模型 - 兼容原版并扩展标准规范
+基础 Schema 模型 - 完整兼容版 (修复 staticmethod 访问问题)
 """
 from typing import Generic, TypeVar, Optional, Any, List
 from pydantic import BaseModel, Field
@@ -7,7 +7,24 @@ from datetime import datetime
 
 DataT = TypeVar("DataT")
 
-# --- 新增的工业标准模型 ---
+class BaseSchema(BaseModel):
+    class Config:
+        from_attributes = True
+
+class ResponseSchema(BaseModel, Generic[DataT]):
+    success: bool = True
+    message: str = ""
+    data: Optional[DataT] = None
+    error: Optional[str] = None
+
+    @classmethod
+    def success(cls, data: Any = None, message: str = "Success"):
+        return cls(success=True, data=data, message=message)
+
+    @classmethod
+    def error(cls, error: str, message: str = "Error"):
+        return cls(success=False, error=error, message=message)
+
 class BaseResponse(BaseModel, Generic[DataT]):
     success: bool
     data: Optional[DataT] = None
@@ -27,17 +44,6 @@ class TelegramEngineStats(BaseModel):
     ready_instances: int
     authorizing_instances: int
     issue_clients: list
-
-# --- 兼容旧代码的旧模型名称 ---
-class BaseSchema(BaseModel):
-    class Config:
-        from_attributes = True
-
-class ResponseSchema(BaseModel, Generic[DataT]):
-    success: bool = True
-    message: str = ""
-    data: Optional[DataT] = None
-    error: Optional[str] = None
 
 class ErrorResponse(BaseModel):
     success: bool = False

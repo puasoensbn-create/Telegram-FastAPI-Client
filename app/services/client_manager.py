@@ -1,11 +1,10 @@
 """
-客户端管理器 - 终极伪装与监控版
+客户端管理器 - 属性清理版 (彻底修复 is_authenticated 报错)
 """
 import asyncio
 import enum
 import logging
 import time
-import random
 from typing import Dict, Optional, Any, List
 from datetime import datetime
 from pathlib import Path
@@ -40,12 +39,19 @@ class ClientInfo:
         self.last_activity = datetime.now()
     
     def to_dict(self) -> Dict[str, Any]:
+        """彻底移除对 is_authenticated 的直接调用"""
+        # 使用 library 兼容性判断
+        is_auth = getattr(self.client, 'authorized', False)
+        if not is_auth and self.auth_state == "READY":
+            is_auth = True
+
         return {
             "phone_number": self.phone_number,
             "status": self.status.value,
             "auth_state": self.auth_state,
-            "is_authenticated": self.client.is_authenticated() if self.client else False,
-            "up_time": round(time.time() - self.start_time, 2)
+            "is_authenticated": is_auth,
+            "up_time": round(time.time() - self.start_time, 2),
+            "last_activity": self.last_activity.isoformat()
         }
 
 class ClientManager:
@@ -56,17 +62,15 @@ class ClientManager:
         self._sessions_dir.mkdir(parents=True, exist_ok=True)
 
     async def initialize(self):
-        logger.info(" [SYSTEM] Re-Initializing ClientManager...")
+        logger.info(" [SYSTEM] Initializing ClientManager...")
         await self._load_saved_sessions()
 
     async def _load_saved_sessions(self):
-        session_files = list(self._sessions_dir.glob("*.session"))
-        for f in session_files:
-            try:
-                phone = f.stem
+        for p in self._sessions_dir.iterdir():
+            if p.is_dir() and (p / "db" / "db.sqlite").exists():
+                phone = p.name
+                logger.info(f" [RECOVERY] Attempting restore: {phone}")
                 await self.create_client(phone)
-            except Exception as e:
-                logger.error(f" [RECOVERY_ERR] {f}: {e}")
 
     async def create_client(self, phone_number: str) -> ClientInfo:
         async with self._lock:
@@ -121,11 +125,7 @@ class ClientManager:
                 elif state == 'authorizationStateWaitCode':
                     client_info.auth_state = "WAIT_CODE"
                     client_info.status = ClientStatus.WAIT_CODE
-                elif state == 'authorizationStateWaitPassword':
-                    client_info.auth_state = "WAIT_PASSWORD"
-                    client_info.status = ClientStatus.WAIT_PASSWORD
                 elif state == 'authorizationStateReady':
-                    logger.info(f" [AUTH_STATE] ✅ READY: {client_info.phone_number}")
                     client_info.auth_state = "READY"
                     client_info.status = ClientStatus.READY
                     client_info.update_activity()
@@ -135,15 +135,6 @@ class ClientManager:
     async def send_code(self, phone_number: str) -> bool:
         client_info = self.get_client_info(phone_number)
         if not client_info: return False
-        
-        # 增加随机等待，模拟人类行为
-        await asyncio.sleep(random.uniform(1.5, 3.0))
-        
-        for _ in range(30):
-            if client_info.auth_state == "WAIT_PHONE_NUMBER": break
-            if client_info.auth_state == "WAIT_CODE": return True
-            await asyncio.sleep(0.5)
-            
         res = client_info.client.call_method('setAuthenticationPhoneNumber', {
             'phone_number': phone_number,
             'settings': {'@type': 'authenticationCodeSettings'}
@@ -154,37 +145,21 @@ class ClientManager:
     async def sign_in(self, phone_number: str, code: str) -> bool:
         client_info = self.get_client_info(phone_number)
         if not client_info: return False
-        
-        # 核心逻辑：提交验证码前增加“人类思考时间”延迟
-        logger.info(f" [HUMAN_SIM] Simulating thinking before submitting code...")
-        await asyncio.sleep(random.uniform(4.0, 7.0))
-        
         res = client_info.client.call_method('checkAuthenticationCode', {'code': str(code)})
-        res.wait()
-        return not res.error
-
-    async def sign_in_with_password(self, phone_number: str, password: str) -> bool:
-        client_info = self.get_client_info(phone_number)
-        if not client_info: return False
-        res = client_info.client.call_method('checkAuthenticationPassword', {'password': str(password)})
         res.wait()
         return not res.error
 
     def get_client_info(self, phone_number: str) -> Optional[ClientInfo]:
         return self.clients.get(phone_number)
 
-    def list_clients(self):
-        return [c.to_dict() for c in self.clients.values()]
-
     async def check_authentication(self, phone_number: str) -> Dict[str, Any]:
         client_info = self.get_client_info(phone_number)
-        if not client_info: return {"is_authenticated": False, "status": "not_found"}
-        is_auth = getattr(client_info.client, 'authorized', False)
-        return {
-            "is_authenticated": is_auth,
-            "status": client_info.status.value,
-            "auth_state": client_info.auth_state
-        }
+        if not client_info: return {"success": False, "status": "not_found"}
+        return client_info.to_dict()
+
+    def list_clients(self) -> List[Dict[str, Any]]:
+        """这里调用 to_dict()"""
+        return [c.to_dict() for c in self.clients.values()]
 
     async def remove_client(self, phone_number: str) -> bool:
         if phone_number in self.clients:
