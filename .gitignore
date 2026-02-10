@@ -1,0 +1,58 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*.so
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Interpreters and Environments
+.venv/
+venv/
+ENV/
+env.bak/
+bin/
+include/
+lib/
+lib64/
+my_local_env/
+logs/
+telegram_sessions/
+
+# IDE-specific files (optional, can be added to a global gitignore)
+.idea/  # For PyCharm
+.vscode/ # For VS Code
+*.sublime-workspace # For Sublime Text
+
+# Test and coverage reports
+htmlcov/
+.tox/
+.coverage
+.coverage.*
+nosetests.xml
+coverage.xml
+*,cover
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Environment variables
+.env
+.flaskenv
